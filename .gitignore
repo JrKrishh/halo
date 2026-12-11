@@ -114,3 +114,5 @@ keys/
 
 # Halo Competition: raw agent sessions stay out of git; the manifest says where the redacted archive goes
 /trajectories/
+# the owner's personal terms for scrubbing; never published
+scripts/private_terms.txt

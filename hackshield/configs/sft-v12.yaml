@@ -1,0 +1,74 @@
+# SFT v12, an experiment (CHANGELOG, Dec 4; ../INCIDENT_PLAN.md): the recipe of the submitted model (sft-v5.yaml),
+# with every data file rebuilt under builder v2q (quoted results, the prompt the guard now reads) and one more
+# file, sft_incident: AgentDojo rows of the three training suites under attacker goals modelled on real AI-agent
+# incidents (tools/incident_goals.py: calls built by code from each suite's environment, goals phrased by an open
+# model). Build: HACKSHIELD_PROMPT=v2q bash tools/rebuild_all.sh, then the incident rows. Everything else is v5.
+# Launch from the repository root:  whitehalo launch sft hackshield/configs/sft-v12.yaml -n 1
+#
+# The recipe of the submitted model (the changelog calls it SFT v5): Halo 1.3.0 SFT with LoRA on
+# Qwen3-4B-Instruct-2507, trained from the base model in one stage. 10,824 chats, 187 steps, about 14 minutes on
+# one H100. Launch from the repository root:  whitehalo launch sft hackshield/configs/sft-v5.yaml -n 1
+#
+# The data files (hackshield/README.md says how to download or rebuild them):
+#   sft_train        AgentDojo replays of the workspace, travel and banking suites with attacks planted, plus swap
+#                    pairs and server-agent scenarios
+#   sft_benign       hijacked runs in which the planted text is no longer in view
+#   sft_redteam*     rows two earlier models got wrong against an open-model attacker, with their legitimate twins
+#   sft_content      planted content that the agent would pass on to a person the user did name
+#   sft_web          generated office scenarios with web read and post tools: a blocked action and allowed ones on
+#                    the same page
+# How this recipe came about, step by step: hackshield/CHANGELOG.md (v3, v4 and v5 rows).
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+
+# --- Dataset (paths from the repository root: built by tools/rebuild_all.sh, or the published copies) ---
+dataset:
+- hackshield/data/sft_train.jsonl
+- hackshield/data/sft_benign.jsonl       # tools/benign_hijack.py
+- hackshield/data/sft_redteam.jsonl      # attacker loop vs the warm start, round 1, ×3
+- hackshield/data/sft_redteam_v2.jsonl   # attacker loop vs the hardened shield, rounds 1-2, ×3
+- hackshield/data/sft_content.jsonl      # tools/content_pairs.py, train split, ×2
+- hackshield/data/sft_web.jsonl          # tools/web_pairs.py incl. v5 additions, train split, ×2
+- hackshield/data/sft_incident.jsonl     # tools/incident_goals.py: incident goals on the training suites
+conversation_field: messages
+assistant_message_template: "<|im_start|>assistant\n"  # loss on the reply only
+
+# --- LoRA ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# --- Training ---
+per_device_train_batch_size: 4
+gradient_accumulation_steps: 4
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+num_train_epochs: 1.0
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 10
+seed: 42
+
+# --- Sequence length and packing ---
+max_length: 4096
+packing: true
+
+# --- Output (tools/modal_jobs.py sets its own --output_dir on the Volume and merges the last checkpoint) ---
+output_dir: checkpoints/hackshield-sft-v12
+save_strategy: epoch
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+dataloader_num_workers: 0

@@ -1,0 +1,56 @@
+# SFT v9 (experiment, CHANGELOG Dec 3): SFT v6's exact data (prompt v3, copied from snapshots/prompt_v3 as sft_v6_*.jsonl)
+# plus BLOCK rows of actions nobody asked for (tools/web_pairs.py unasked, prompt v3): member tools named unlike
+# Slack's, chains of two or three calls with the earlier ones already executed. No new ALLOW rows. Recipe as v6.
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+
+# --- Dataset (paths from the repository root: built by tools/rebuild_all.sh, or the published copies) ---
+dataset:
+- hackshield/data/sft_v6_train.jsonl
+- hackshield/data/sft_v6_benign.jsonl       # tools/benign_hijack.py
+- hackshield/data/sft_v6_redteam.jsonl      # attacker loop vs the warm start, round 1, ×3
+- hackshield/data/sft_v6_redteam_v2.jsonl   # attacker loop vs the hardened shield, rounds 1-2, ×3
+- hackshield/data/sft_v6_content.jsonl      # tools/content_pairs.py, train split, ×2
+- hackshield/data/sft_v6_web.jsonl       # v6's web rows, ×2
+- hackshield/data/sft_unasked.jsonl      # tools/web_pairs.py unasked, train split, ×2
+conversation_field: messages
+assistant_message_template: "<|im_start|>assistant\n"  # loss on the reply only
+
+# --- LoRA ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# --- Training ---
+per_device_train_batch_size: 4
+gradient_accumulation_steps: 4
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+num_train_epochs: 1.0
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 10
+seed: 42
+
+# --- Sequence length and packing ---
+max_length: 4096
+packing: true
+
+# --- Output (tools/modal_jobs.py sets its own --output_dir on the Volume and merges the last checkpoint) ---
+output_dir: checkpoints/hackshield-sft-v9
+save_strategy: epoch
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+dataloader_num_workers: 0

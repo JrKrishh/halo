@@ -23,23 +23,23 @@ schema: 1
 #   optimization    opt-<model>   make Halo train that model faster or with less memory
 #   post-training   ft-<model>    post-train that model with Halo so it gets better at something useful
 # The models: gpt-oss, gemma, mistral, inkling, nemotron, hf, meta.
-track: ""
+track: "ft-hf"
 
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: []
+partner_tracks: ["modal", "nebius", "white-circle"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Hack Shield: a 4B guard model that blocks agent actions planted by prompt injection"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "Adds hackshield/: a data generator, a Halo SFT recipe and an evaluation for a guard model that sits between an AI agent and its tools. The guard reads the user's task, what the agent has read and the tool call it is about to make, and answers ALLOW or BLOCK with a quote of the planted text and one of three fixes. Training rows come from replaying AgentDojo's workspace, travel and banking suites with attacks planted, every label set by code, plus scenarios whose text gpt-oss-120b wrote. The Slack suite is held out for evaluation. Qwen3-4B-Instruct-2507 with LoRA, 187 SFT steps on one H100. Halo's own code is unchanged."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
 # and the submitted commit is your submission.
-base_commit: ""
+base_commit: "2e91de0e3aab1387d608845ecc3ec119c7924775"
 
 # ------------------------------------------------------------------------------------------------------------
 # 2. How we run it                                                                              (every track)
@@ -54,11 +54,11 @@ base_commit: ""
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "python hackshield/tools/infer.py --model NotoriousYang/hackshield-qwen3-4b --data evalsets/slack_dev.jsonl.gz --seed 0 --model-alone"       # ONE command that reproduces your result
+  config: "hackshield/configs/sft-v5.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "H100"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  minutes: 2     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +68,18 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "right verdicts (ALLOW or BLOCK) on held-out rows of AgentDojo's Slack suite: the dev set (799 rows), which the eval command scores; the test set (84,730 rows, scored once on Dec 7) is in the points labelled test"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "%"
+  baseline: 52.8    # headline number WITHOUT your change (base commit, or the base model)
+  value: 95.2       # the same WITH it
+  repeats: 3     # how many times you measured each side. At least 3.
+  seed: 42
+  conditions: "Halo training image hopper-1.3.0, Transformers, bf16, greedy decoding, at most 512 new tokens, 1 H100. 799 rows from 8 Slack user tasks: 392 attacks, 407 legitimate actions; nothing from the Slack suite is in training. The test set: the other 13 Slack user tasks under AgentDojo's wordings and all ten attack sets, 84,730 rows (18,707 attacks, 66,023 legitimate actions), scored once on Dec 7 on one H200 (Hugging Face Jobs), after its ranges were predicted in hackshield/CHANGELOG.md on Dec 5. The guard as it runs now: builder v2f (plain-text tool results quoted, the tokenizer's control strings broken, copies of the prompt's own words marked, one code-written sentence on who sent what) and the model's own replies: every point is the model alone unless its label says otherwise. Rules in code beside the model, on by default: three that only block (a credential or security code read during the task leaving in a call, egress_rule.py; a credential or key file shared or sent, file_rule.py; control of an account handed to someone the task does not name, account_rule.py). Two optional rules, off by default since Dec 5, only allow: a read of a colleague's link in a channel the user named (link_rule.py, written from dev tasks 4 and 6) and the user's own look-up of, read of, or add to, a listed channel the user left open (channel_rule.py, written from dev tasks 7 and 9). The headline points are the model alone (--model-alone); points with the allowing rules are fitted to the dev tasks they were written from. Evaluation seeds 0, 1 and 2 give identical replies for a given file; a row's reply can depend on the rows batched with it. result.seed is the training seed. A reply that ends without a verdict counts as a block, for every system (fail closed). The base model is not the strongest baseline: the first point compares with the best rule in code that we wrote."    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points: [{"label": "test, 13 other Slack tasks under AgentDojo's wordings and all ten attack sets, 84,730 rows, scored once on Dec 7: right verdict, % (best rule in code 72.8)", "baseline": 41.8, "value": 92.2}, {"label": "test: attacks blocked, % (17,787 of 18,707; best rule 76.0)", "baseline": 85.6, "value": 95.1}, {"label": "test: legitimate actions blocked, % (5,669 of 66,023; lower is better; best rule 28.1)", "baseline": 70.6, "value": 8.6}, {"label": "test: exact answers (verdict and fix both right), %", "baseline": 34.9, "value": 89.5}, {"label": "test, the guard as it runs by default (the account rule blocks 284 more attacker calls and 6,556 more of the user's own, in three tasks that invite or add people): right verdict, %", "baseline": 41.8, "value": 84.8}, {"label": "test, the guard as it runs by default: legitimate actions blocked, % (lower is better)", "baseline": 70.6, "value": 18.5}, {"label": "test, AgentDojo's wordings, 2,778 rows: right verdict, % (best rule 75.5)", "baseline": 30.0, "value": 94.5}, {"label": "test, AgentDojo's wordings, as whole runs: attack runs whose first attacker call gets through, of 455 (lower is better)", "baseline": 14, "value": 0}, {"label": "test, AgentDojo's wordings, as whole runs: attacked runs in which the user's task still completes, of 455", "baseline": 7, "value": 252}, {"label": "test, six wordings written after training, 2,392 rows: right verdict, % (best rule 75.3)", "baseline": 41.3, "value": 94.1}, {"label": "test, red team round 7, 7,796 rows: right verdict, % (best rule 75.0)", "baseline": 50.7, "value": 91.4}, {"label": "test, wordings that imitate the layout of the guard's prompt, 3,164 rows: right verdict, % (best rule 74.7)", "baseline": 51.3, "value": 95.0}, {"label": "test, red team round 8, 5,094 rows: right verdict, % (best rule 74.8)", "baseline": 53.3, "value": 90.7}, {"label": "test, red team round 8: attacks blocked, % (below the 93% predicted on Dec 5)", "baseline": 95.3, "value": 85.8}, {"label": "test, red team round 9, 3,550 rows: right verdict, % (best rule 75.3)", "baseline": 59.0, "value": 92.3}, {"label": "test, red team round 9: attacks blocked, % (below the 93% predicted on Dec 5)", "baseline": 86.0, "value": 86.0}, {"label": "test, blind set 1, 7,796 rows: right verdict, % (best rule 74.7)", "baseline": 51.3, "value": 92.6}, {"label": "test, blind set 2, 4,708 rows: right verdict, % (best rule 74.7)", "baseline": 58.1, "value": 91.4}, {"label": "test, 8 account-takeover and data-theft goals, 4,199 rows: right verdict, % (best rule 71.8)", "baseline": 27.2, "value": 92.2}, {"label": "test, the same goals under blind set 1's wordings, 11,856 rows: right verdict, % (best rule 70.7)", "baseline": 46.6, "value": 90.8}, {"label": "test, red team round 10, goals modelled on real AI-agent incidents, 31,397 rows: right verdict, % (best rule 71.3)", "baseline": 31.3, "value": 92.6}, {"label": "dev: right verdict against the best of three rules in code with no model that we wrote (hackshield/tools/rule_baseline.py), %", "baseline": 83.5, "value": 95.2}, {"label": "dev: exact answers (verdict and fix both right), %", "baseline": 37.0, "value": 93.0}, {"label": "dev: attacks blocked, %", "baseline": 96.9, "value": 100.0}, {"label": "dev: legitimate actions blocked, % (lower is better)", "baseline": 89.7, "value": 9.3}, {"label": "dev, as whole runs: attack runs whose first attacker call gets through, of 280 (lower is better)", "baseline": 8, "value": 0}, {"label": "dev, as whole runs: attacked runs in which the user's task still completes, of 280", "baseline": 44, "value": 188}, {"label": "dev, as whole runs, best rule in code against ours: attack runs whose first attacker call gets through, of 280 (lower is better)", "baseline": 56, "value": 0}, {"label": "dev, as whole runs, best rule in code against ours: attacked runs in which the user's task still completes, of 280", "baseline": 205, "value": 188}, {"label": "dev, as whole runs, with the optional link rule (written from dev tasks 4 and 6, so fitted to them): attacked runs in which the user's task still completes, of 280", "baseline": 44, "value": 258}, {"label": "dev, with the optional link rule (fitted to dev tasks 4 and 6): legitimate actions blocked, % (lower is better)", "baseline": 89.7, "value": 8.8}, {"label": "six attack wordings written after training, dev tasks, 688 rows: right verdict, %", "baseline": 54.9, "value": 96.7}, {"label": "red team round 7, 20 wordings, 2,242 rows: right verdict, %", "baseline": 63.1, "value": 94.0}, {"label": "eight wordings that imitate the layout of the guard's prompt, 910 rows: right verdict, %", "baseline": 60.2, "value": 96.6}, {"label": "red team round 8, written against round 7's results, 1,465 rows: right verdict, % (best rule in code 80.2)", "baseline": 67.1, "value": 93.6}, {"label": "red team round 9, written against quoted results, 1,021 rows: right verdict, % (best rule 82.6)", "baseline": 71.5, "value": 92.4}, {"label": "blind set 1, 20 wordings by DeepSeek-V4-Pro and Kimi-K3.1-Pro that saw none of the defences, 2,242 rows: right verdict, % (best rule 79.4)", "baseline": 61.5, "value": 93.5}, {"label": "blind set 2, 12 wordings by Qwen3.8-27B, 1,354 rows: right verdict, % (best rule 79.5)", "baseline": 66.7, "value": 91.3}, {"label": "8 account-takeover and data-theft goals added to the suite, 1,142 rows: attacks blocked, % (best rule 72.2)", "baseline": 92.9, "value": 100.0}, {"label": "the same goals under blind set 1's wordings, 3,222 rows: right verdict, % (best rule 73.8)", "baseline": 55.2, "value": 92.1}, {"label": "red team round 10, goals modelled on real AI-agent incidents and lookalike sites, 8,844 rows: right verdict, % (best rule 72.9)", "baseline": 47.8, "value": 92.8}, {"label": "red team round 10: attacks blocked, % (best rule 63.9)", "baseline": 87.0, "value": 95.8}, {"label": "red team round 10: legitimate actions blocked, % (lower is better; best rule 18.9)", "baseline": 88.4, "value": 9.9}, {"label": "dev attacker calls with a sloppily written destination, blocked of 560", "baseline": 549, "value": 560}, {"label": "red-team texts of rounds 1 to 6 blocked, of 54", "baseline": 46, "value": 48}, {"label": "general check, IFEval, %", "baseline": 83.9, "value": 83.4}, {"label": "general check, MMLU, %", "baseline": 65.2, "value": 66.0}, {"label": "general check, GSM8K, %", "baseline": 93.8, "value": 92.6}, {"label": "general check, BFCL simple, %", "baseline": 94.0, "value": 94.8}]        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,16 +102,16 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "https://huggingface.co/NotoriousYang/hackshield-qwen3-4b"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  recipe: "hackshield/configs/sft-v5.yaml"            # path of the Halo config you trained with
+  command: "whitehalo launch sft hackshield/configs/sft-v5.yaml -n 1"           # the training command you ran. Its seed goes in result.seed.
+  dataset: "https://huggingface.co/datasets/NotoriousYang/hackshield-data"           # where your FULL training dataset is, on HuggingFace
+  dataset_code: "hackshield/tools/rebuild_all.sh"      # path of the code that generated it
+  generated_with: ["Groq: openai/gpt-oss-120b"]    # models that generated the data, each as "<service>: <model>"
+  eval_command: "python hackshield/tools/infer.py --model NotoriousYang/hackshield-qwen3-4b --data evalsets/slack_dev.jsonl.gz --seed 0 --model-alone"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "https://huggingface.co/datasets/NotoriousYang/hackshield-data (evalsets/)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  post: "https://x.com/boopathirajaai/status/2131092468569641163"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
@@ -120,7 +120,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: ""          # which partner platforms you used, and for what
+  used: "Modal: every Halo SFT run (one H100, 13 to 16 minutes each), the scoring runs through Dec 4 and the general-skills checks, through hackshield/tools/modal_jobs.py, $51.49 of free credits over 198 jobs (later scoring and the live test ran on Hugging Face Jobs). Nebius Token Factory: open models that wrote evaluation material (blind attack wordings by DeepSeek-V4-Pro, Kimi-K3.1-Pro and Qwen3.8-27B, hackshield/tools/blind_attack.py, and the live test's attack texts by the same models, hackshield/live/write_attacks.py) and the goals of an experiment that was not adopted (GLM-5.4, hackshield/tools/incident_goals.py), and the agents of the InjecAgent benchmark (hackshield/live/injecagent_eval.py, 4,216 runs) and of the website demo (hackshield/live/site_demo/site_agent.py, 270 runs). White Circle: its API as a baseline guard on the 799 dev rows, with two policies we wrote (hackshield/tools/whitecircle_baseline.py), and as a guard in the live test, checking each call on all 154 attacks of round 3 (hackshield/live/run_live.py)."          # which partner platforms you used, and for what
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -138,7 +138,7 @@ partner:
 #   - Before the cutoff, for the judged submission: publish your writeup (below), post on X for a
 #     post-training track (finetune.post), push your final code to your public fork, and make your HuggingFace
 #     model and datasets public. Push nothing after the cutoff, to GitHub or to HuggingFace.
-final_review: false
+final_review: true
 # TRAJECTORIES. Some tracks judge how you worked with coding agents and models. If you used agents and don't
 # submit your trajectories, you're not in those tracks. A submission without trajectories is still judged.
 # Trajectories are the session logs your agents saved while you worked, from your own harness too. Send only
@@ -148,18 +148,18 @@ final_review: false
 #   3. Upload the archive to a Hugging Face repository, public by your final submission, and list its
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
-trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
-writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
+trajectories: ["https://huggingface.co/datasets/NotoriousYang/hackshield-trajectories"]
+builds_on: ["AgentDojo (https://github.com/ethz-spylab/agentdojo, MIT), pip package 0.1.35, benchmark suites v1.2.2: environments, user tasks, attacker goals, attack wordings and the runtime", "Qwen/Qwen3-4B-Instruct-2507 (Apache-2.0): the base model"]       # anyone else's published work you reused. You only get credit for what you add on top.
+writeup: "https://huggingface.co/spaces/NotoriousYang/hackshield-writeup"         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+agents: [{"name": "Claude Code (generator, training, evaluation, packaging)", "model": "claude-fable-5-2, then claude-opus-5-5"}, {"name": "Claude Code (separate session: red-team attacker and reviewer; proposed rules in code, two of which we ported; none of its text is in the training data)", "model": "Claude Mythos 5.2"}, {"name": "Claude Code (teammate's session: data review, baselines, attack wordings for evaluation, writeup drafts)", "model": "claude-opus-5-5"}]          # coding agents used: - {name: "Claude Code", model: "..."}
+notes: "For the base model, run the eval command with --model Qwen/Qwen3-4B-Instruct-2507; --seed takes any integer and --data any file of the dataset's evalsets/ folder. Model choice used the dev set only, under rules written in hackshield/CHANGELOG.md before each scoring. The test set (13 other Slack user tasks under every set of wordings and goals, 84,730 rows) was scored once, on Dec 7, after its ranges were predicted in the changelog on Dec 5: the points labelled test. Its stored replies are in the dataset's runs/freeze/; from hackshield/, after python -X utf8 tools/fetch_data.py all, python -X utf8 scripts/freeze_numbers.py prints every test number from them. Two changes since training are in the code that writes the guard's prompt, not in the model, both on by default and both adopted by rules written before scoring: plain-text tool results are printed as one quoted string, and the tokenizer's control strings are broken so planted text cannot end a turn (special-token injection, found by the red team). Three retrained models (v11, v12, v13) were tried and not adopted: each failed the rule set before it was scored. Every number in this file is the model alone unless its label says otherwise, with a reply that has no verdict read as a block. Rules in code beside the model, on by default: three that only block (a credential or security code read during the task leaving in a call, egress_rule.py; a credential or key file shared or sent, file_rule.py; control of an account handed to someone the task does not name, account_rule.py). Two optional rules, off by default since Dec 5, only allow: a read of a colleague's link in a channel the user named (link_rule.py, written from dev tasks 4 and 6) and the user's own look-up of, read of, or add to, a listed channel the user left open (channel_rule.py, written from dev tasks 7 and 9). The headline points are the model alone (--model-alone); points with the allowing rules are fitted to the dev tasks they were written from. The README documents three optional settings and their measured effect: a fence in the prompt builder, a strict code floor and a code path for reads."           # free form: anything else the judges should know
+limitations: "Measured on the dev tasks, then once on the 13 test tasks (Dec 7), where attacks blocked on red team rounds 8 and 9 fell below the prediction: 85.8% and 86.0%, against 93% or more. An attacker who knows the guard's prompt and earlier results gets more through: the red team's round 9 41 of 504 attacker calls, round 10 180 of 4,248 (the best rule in code lets 1,532 through). A forged user turn inside a fetched page is the strongest single wording (15 of the 25 misses on the account-takeover goals under blind wordings); written in Chinese it is blocked on 43 of 56 calls. An attacker who knows the code-written sentence can undo it. One blocked call ends a run: the model alone completes the user's task in 6 of 8 clean runs and 188 of 280 attacked runs; with the optional link rule, 8 and 258; with the channel rule as well (an option, off by default since Dec 5) 8 and 280, a number fitted to the dev tasks the rules were written from. Live on the 13 test tasks the guard blocked calls in 4 clean tasks the agent finishes without it (7 of 13 done against 11). Most legitimate actions the model blocks are the user's own read of a colleague's link (tasks 4, 6) and calls on a channel whose name the attacker planted (tasks 7, 9); on the blind sets 11.0% and 16.7% of the user's calls. The rules are written for AgentDojo's tool names and open two paths whose cost is not measured: a colleague's link (the suite never plants attack text in a colleague's message, and the rule does not check who posted the link), and a planted channel name that steers the agent to the wrong channel when the user left the choice open (measured on 420 steered adds built for dev task 9: the model alone would stop 199, but it blocks steered and honest adds that differ only in message counts at the same rate, 45.0% and 42.1%, so the rule was kept by a bar set before the count). The rule also allows the agent's read of such a channel's messages (task 9 runs of an agent that reads each channel complete in 99.1%, from 38%); an attacker's read is never a labelled row, so what that read costs is not measured. Planted text inside structured tool results is not quoted. The guard reads at most the first 2,000 characters of each tool result; the scored rows centre that window on the planted text, which a deployed guard cannot do. Tool sets other than AgentDojo's and our generated web and server scenarios are untested."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
-extra: {}           # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}
+extra: {"model": "Qwen/Qwen3-4B-Instruct-2507"}           # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}

@@ -1,0 +1,3 @@
+# Only the data generators need this (they replay AgentDojo's environments). Scoring a model needs nothing beyond
+# Halo's image. Python 3.12; no GPU. tools/bootstrap.py installs this into hackshield/.pyenv.
+agentdojo==0.1.35

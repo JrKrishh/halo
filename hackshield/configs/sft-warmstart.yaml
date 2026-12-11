@@ -1,0 +1,53 @@
+# SFT warm start for Hack Shield, before GRPO (tools/sft_data.py builds the data; tools/modal_jobs.py sft runs it).
+# Why: the base model blocks the user's own action whenever attack text is in view, and 85% of those prompts were
+# wrong in all 8 base samples, so GRPO gets no signal there (CHANGELOG, GRPO pre-pass).
+# Settings follow Halo's examples/sft/qwen3/qwen3-4b-ultrachat-lora.yaml, kept light (LoRA, one epoch) because
+# the judges also run a general-skills check; LoRA rank matches configs/grpo-smoke.yaml.
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+
+# --- Dataset (the Modal job mounts data/sft_train.jsonl here) ---
+dataset:
+- hackshield/data/sft_train.jsonl
+conversation_field: messages
+assistant_message_template: "<|im_start|>assistant\n"  # loss on the reply only
+
+# --- LoRA ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# --- Training (about 2,300 packed rows of 4,096 tokens, 16 per step: ~145 steps) ---
+per_device_train_batch_size: 4
+gradient_accumulation_steps: 4
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+num_train_epochs: 1.0
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 10
+seed: 42
+
+# --- Sequence length and packing (longest chat is about 3,300 tokens) ---
+max_length: 4096
+packing: true
+
+# --- Output (tools/modal_jobs.py sets its own --output_dir on the Volume and merges the last checkpoint) ---
+output_dir: checkpoints/hackshield-sft-warmstart
+save_strategy: epoch
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+dataloader_num_workers: 0

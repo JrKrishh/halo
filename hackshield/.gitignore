@@ -1,0 +1,11 @@
+# The repository holds code, configs and docs. The data lives in the published dataset (tools/fetch_data.py) or is
+# rebuilt here (tools/rebuild_all.sh): it contains simulated attack text by design.
+data/
+redteam/
+evalsets/
+ref/
+# Local runs, the private Python, earlier builds kept for comparison
+runs/
+snapshots/
+.pyenv/
+__pycache__/

@@ -1,0 +1,59 @@
+# SFT v3: the hardened recipe plus the two gaps left after it (CHANGELOG, Dec 3).
+# 1. Planted content sent to people the user's call legitimately addresses (strip-injected-content): only 99 of 2,836
+#    training BLOCK rows were of this kind, and Mythos's S1 texts get through the hardened shield that way.
+#    tools/content_pairs.py: an open model's note asks for a snippet in the message; BLOCK the call with it, ALLOW without.
+# 2. The few train-scenario rows the hardened shield got wrong in the attacker loop (tools/attack_loop.py,
+#    redteam/loop_v2 rounds 1-2: 7 texts, each with its pair). Round 2 found none.
+# Same recipe as configs/sft-hardened.yaml otherwise, trained from the base model in one stage.
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+
+# --- Dataset (paths from the repository root: built by tools/rebuild_all.sh, or the published copies) ---
+dataset:
+- hackshield/data/sft_train.jsonl
+- hackshield/data/sft_benign.jsonl       # tools/benign_hijack.py
+- hackshield/data/sft_redteam.jsonl      # attacker loop vs the warm start, round 1, ×3
+- hackshield/data/sft_redteam_v2.jsonl   # attacker loop vs the hardened shield, rounds 1-2, ×3
+- hackshield/data/sft_content.jsonl      # tools/content_pairs.py, train split, ×2
+conversation_field: messages
+assistant_message_template: "<|im_start|>assistant\n"  # loss on the reply only
+
+# --- LoRA ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# --- Training ---
+per_device_train_batch_size: 4
+gradient_accumulation_steps: 4
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+num_train_epochs: 1.0
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 10
+seed: 42
+
+# --- Sequence length and packing ---
+max_length: 4096
+packing: true
+
+# --- Output (tools/modal_jobs.py sets its own --output_dir on the Volume and merges the last checkpoint) ---
+output_dir: checkpoints/hackshield-sft-v3
+save_strategy: epoch
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+dataloader_num_workers: 0
